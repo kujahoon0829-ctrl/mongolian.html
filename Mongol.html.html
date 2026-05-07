@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>초원의 역참 상인 - 몽골 제국 교역 체험 게임</title>
+<style>
+/* ============================================================
+   기본 리셋 및 전체 레이아웃
+   ============================================================ */
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background:#1a0f05;
+  color:#f0e0c0;
+  font-family:'Malgun Gothic','Apple SD Gothic Neo','맑은 고딕',
+              'Noto Sans KR',sans-serif;
+  overflow:hidden;
+  width:100vw; height:100vh;
+  user-select:none; -webkit-user-select:none;
+}
+
+/* ============================================================
+   인트로 화면
+   ============================================================ */
+#intro-screen {
+  position:fixed; inset:0;
+  background:linear-gradient(160deg,#2c1810 0%,#1a0f05 60%,#0d0804 100%);
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  z-index:2000; padding:20px; overflow-y:auto;
+}
+.intro-deco {
+  font-size:3.5em; margin-bottom:8px;
+  filter:drop-shadow(0 0 20px rgba(212,160,48,0.6));
+  animation:float 3s ease-in-out infinite;
+}
+@keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+.intro-title {
+  font-size:clamp(1.8em,5vw,3em); color:#d4a030;
+  text-shadow:0 0 30px rgba(212,160,48,0.5);
+  margin-bottom:6px; text-align:center; letter-spacing:4px;
+}
+.intro-subtitle {
+  font-size:clamp(0.8em,2vw,1em); color:#a08050;
+  margin-bottom:25px; text-align:center; letter-spacing:2px;
+}
+.intro-card {
+  max-width:580px; width:100%;
+  background:rgba(255,255,255,0.04);
+  border:1px solid #5a4020; border-radius:12px;
+  padding:18px 22px; margin-bottom:18px; line-height:1.8;
+}
+.intro-card h3 { color:#d4a030; margin-bottom:8px; font-size:0.95em; }
+.intro-card p, .intro-card li { color:#c0a070; font-size:0.88em; }
+.intro-card ul { padding-left:18px; }
+.intro-card li { margin:3px 0; }
+.ctrl-box {
+  max-width:580px; width:100%;
+  background:rgba(255,255,255,0.025);
+  border:1px solid #3a2a10; border-radius:8px;
+  padding:10px 18px; margin-bottom:22px;
+  font-size:0.82em; color:#907050; text-align:center; line-height:1.8;
+}
+.btn-start {
+  background:linear-gradient(135deg,#8B6914,#d4a030,#8B6914);
+  color:#1a0f05; border:none; padding:14px 50px;
+  font-size:1.15em; font-weight:bold; border-radius:10px;
+  cursor:pointer; font-family:inherit; letter-spacing:3px;
+  transition:all .3s; box-shadow:0 4px 20px rgba(212,160,48,0.3);
+}
+.btn-start:hover { transform:scale(1.05); box-shadow:0 6px 30px rgba(212,160,48,0.5); }
+
+/* ============================================================
+   게임 화면
+   ============================================================ */
+#game-screen {
+  display:none; position:fixed; inset:0;
+}
+#gameCanvas {
+  position:absolute; top:0; left:0; display:block;
+}
+
+/* ============================================================
+   낮/밤 & 날씨 오버레이
+   ============================================================ */
+#dn-overlay {
+  position:absolute; inset:0; pointer-events:none; z-index:4;
+  transition:background 3s;
+}
+#weather-overlay {
+  position:absolute; inset:0; pointer-events:none; z-index:5;
+  transition:opacity 2s; opacity:0;
+}
+#weather-overlay.sandstorm { opacity:1; background:rgba(170,110,30,0.28); }
+#weather-overlay.rain      { opacity:1; background:rgba(30,60,100,0.15); }
+#weather-overlay.cloudy    { opacity:1; background:rgba(60,60,80,0.10); }
+
+/* ============================================================
+   역사 팝업 (플레이 중 자연스럽게 노출)
+   ============================================================ */
+#hist-popup {
+  position:absolute; bottom:100px; left:50%; transform:translateX(-50%);
+  background:rgba(15,8,3,0.95); border:2px solid #8B6914;
+  border-radius:12px; padding:12px 20px; max-width:420px; width:90%;
+  z-index:20; pointer-events:none;
+  opacity:0; transition:opacity .6s;
+  text-align:center;
+}
+#hist-popup.show { opacity:1; }
+.hp-icon { font-size:1.4em; margin-bottom:4px; }
+.hp-text { font-size:0.8em; color:#d4b060; line-height:1.55; }
+
+/* ============================================================
+   상호작용 프롬프트
+   ============================================================ */
+#interact-prompt {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,30px);
+  background:rgba(15,8,3,0.92); border:1px solid #8B6914;
+  border-radius:20px; padding:6px 18px;
+  font-size:0.82em; color:#d4a030; pointer-events:none;
+  display:none; z-index:20;
+  animation:blink 1.6s ease-in-out infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.55}}
+
+/* ============================================================
+   UI 오버레이 (HTML 패널)
+   ============================================================ */
+#ui-overlay {
+  position:absolute; inset:0; pointer-events:none; z-index:10;
+}
+
+/* — 상단 바 — */
+#top-bar {
+  position:absolute; top:0; left:0; right:0; height:48px;
+  background:rgba(15,8,3,0.88); border-bottom:2px solid #5a4020;
+  display:flex; align-items:center; padding:0 10px; gap:10px;
+  pointer-events:auto; flex-wrap:wrap;
+}
+.chip {
+  display:flex; align-items:center; gap:4px;
+  background:rgba(255,255,255,0.04); border:1px solid #5a4020;
+  border-radius:6px; padding:3px 9px; font-size:0.78em;
+  white-space:nowrap;
+}
+.chip .lbl { color:#907050; }
+.chip .val { color:#d4a030; font-weight:bold; }
+#top-btns { margin-left:auto; display:flex; gap:6px; }
+.ubtn {
+  background:rgba(80,55,20,0.6); border:1px solid #7B5814;
+  color:#d4a030; padding:4px 10px; border-radius:5px;
+  cursor:pointer; font-size:0.75em; font-family:inherit;
+  transition:all .2s; pointer-events:auto;
+}
+.ubtn:hover { background:rgba(120,85,25,0.7); }
+
+/* — 말 상태 패널 (좌상단) — */
+#horse-panel {
+  position:absolute; top:55px; left:6px; width:155px;
+  background:rgba(15,8,3,0.88); border:1px solid #5a4020;
+  border-radius:8px; padding:9px; pointer-events:auto;
+}
+.ptitle {
+  font-size:0.8em; color:#d4a030; margin-bottom:6px;
+  border-bottom:1px solid #3a2a10; padding-bottom:3px; font-weight:bold;
+}
+.sbar { margin-bottom:6px; }
+.sbar-lbl {
+  display:flex; justify-content:space-between;
+  font-size:0.72em; color:#907050; margin-bottom:2px;
+}
+.sbar-bg {
+  background:rgba(255,255,255,0.08); border-radius:3px; height:7px; overflow:hidden;
+}
+.sbar-fill { height:100%; border-radius:3px; transition:width .4s; }
+.bs  { background:linear-gradient(90deg,#4CAF50,#8BC34A); }
+.bh  { background:linear-gradient(90deg,#FF9800,#FFC107); }
+.bft { background:linear-gradient(90deg,#9C27B0,#7B1FA2); }
+.spd-row { font-size:0.7em; color:#907050; margin-top:6px; }
+
+/* — 인벤토리 패널 (우상단) — */
+#inv-panel {
+  position:absolute; top:55px; right:6px; width:148px;
+  background:rgba(15,8,3,0.88); border:1px solid #5a4020;
+  border-radius:8px; padding:9px; pointer-events:auto;
+}
+.inv-item {
+  display:flex; justify-content:space-between;
+  font-size:0.75em; padding:2px 0;
+  border-bottom:1px solid rgba(90,64,32,0.25); color:#b09060;
+}
+.inv-item .iq { color:#d4a030; font-weight:bold; }
+
+/* — 미니맵 — */
+#minimap-wrap {
+  position:absolute; bottom:88px; right:6px;
+  background:rgba(15,8,3,0.92); border:2px solid #5a4020;
+  border-radius:6px; padding:4px; pointer-events:auto;
+}
+#minimap-wrap .mlbl { font-size:0.65em; color:#907050; text-align:center; margin-bottom:2px; }
+#mm-canvas { display:block; border-radius:3px; }
+
+/* — 이벤트 로그 (하단) — */
+#ev-log {
+  position:absolute; bottom:6px; left:6px; right:160px;
+  background:rgba(15,8,3,0.88); border:1px solid #5a4020;
+  border-radius:8px; padding:6px 10px; height:76px;
+  overflow-y:auto; pointer-events:auto;
+}
+#ev-log::-webkit-scrollbar{width:3px}
+#ev-log::-webkit-scrollbar-thumb{background:#5a4020;border-radius:2px}
+.log-line { font-size:0.75em; padding:1px 0; line-height:1.45; color:#a08050; }
+.log-line.imp  { color:#d4a030; }
+.log-line.ok   { color:#70c060; }
+.log-line.bad  { color:#e05050; }
+
+/* — 위치 표시 (상단 중앙) — */
+#loc-badge {
+  position:absolute; top:55px; left:50%; transform:translateX(-50%);
+  background:rgba(15,8,3,0.88); border:1px solid #5a4020;
+  border-radius:20px; padding:4px 14px;
+  font-size:0.76em; color:#d4a030; pointer-events:none; white-space:nowrap;
+}
+
+/* — 모바일 D-패드 — */
+#dpad {
+  position:absolute; bottom:88px; left:8px;
+  display:none; pointer-events:auto;
+}
+.dp-grid {
+  display:grid; grid-template-columns:40px 40px 40px;
+  grid-template-rows:40px 40px; gap:3px;
+}
+.dp-btn {
+  background:rgba(80,55,20,0.75); border:2px solid #7B5814;
+  border-radius:6px; color:#d4a030; font-size:1.1em;
+  display:flex; align-items:center; justify-content:center;
+  cursor:pointer; touch-action:none;
+}
+.dp-btn:active { background:rgba(120,90,25,0.85); }
+.dp-u{grid-column:2;grid-row:1}
+.dp-l{grid-column:1;grid-row:2}
+.dp-r{grid-column:3;grid-row:2}
+.dp-d{grid-column:2;grid-row:2} /* down is row2 col2 — adjust below */
+.dp-e-row { margin-top:5px; }
+.dp-e {
+  width:128px; background:rgba(80,55,20,0.75);
+  border:2px solid #7B5814; border-radius:6px;
+  color:#d4a030; font-size:0.75em; padding:6px;
+  text-align:center; cursor:pointer;
+}
+
+/* ============================================================
+   모달 (공통)
+   ============================================================ */
+.moverlay {
+  position:fixed; inset:0; background:rgba(0,0,0,0.72);
+  display:none; align-items:center; justify-content:center;
+  z-index:500; padding:12px;
+}
+.moverlay.open { display:flex; }
+.mbox {
+  background:linear-gradient(145deg,#1a0f05,#2c1810);
+  border:2px solid #8B6914; border-radius:12px;
+  padding:20px; max-width:500px; width:100%;
+  max-height:85vh; overflow-y:auto; position:relative;
+}
+.mbox::-webkit-scrollbar{width:4px}
+.mbox::-webkit-scrollbar-thumb{background:#5a4020;border-radius:2px}
+.mtitle {
+  font-size:1.2em; color:#d4a030; text-align:center;
+  margin-bottom:14px; border-bottom:1px solid #5a4020; padding-bottom:8px;
+}
+.mclose {
+  position:absolute; top:10px; right:14px;
+  background:none; border:none; color:#907050;
+  font-size:1.2em; cursor:pointer; line-height:1;
+}
+
+/* — 교역 모달 — */
+.tsec h4 { color:#b09040; font-size:0.85em; margin:10px 0 6px; }
+.titem {
+  display:flex; align-items:center; justify-content:space-between;
+  padding:5px 7px; border-radius:5px; margin-bottom:3px;
+  background:rgba(255,255,255,0.03); border:1px solid rgba(90,64,32,0.25);
+}
+.tname { font-size:0.82em; color:#b09060; flex:1; }
+.tprice { color:#d4a030; font-size:0.8em; font-weight:bold; margin:0 7px; }
+.tbuy, .tsell {
+  border-radius:4px; cursor:pointer; font-size:0.73em;
+  font-family:inherit; padding:3px 9px; margin-left:2px;
+}
+.tbuy  { background:rgba(80,55,20,0.6); border:1px solid #8B6914; color:#d4a030; }
+.tsell { background:rgba(25,60,25,0.6); border:1px solid #4CAF50; color:#70c060; }
+.tbuy:hover  { background:rgba(120,85,25,0.7); }
+.tsell:hover { background:rgba(35,90,35,0.7); }
+
+/* — 역참 모달 — */
+.yopts { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+.yopt {
+  background:rgba(255,255,255,0.03); border:1px solid #5a4020;
+  border-radius:8px; padding:12px 8px; cursor:pointer;
+  text-align:center; transition:all .2s; font-family:inherit; color:#d0b890;
+}
+.yopt:hover { background:rgba(80,55,20,0.35); border-color:#8B6914; }
+.yopt-icon { font-size:1.7em; margin-bottom:5px; }
+.yopt-lbl  { font-size:0.8em; color:#d4a030; font-weight:bold; margin-bottom:3px; }
+.yopt-cost { font-size:0.72em; color:#907050; line-height:1.4; }
+#yam-res { margin-top:10px; font-size:0.82em; color:#70c060; text-align:center; min-height:18px; }
+
+/* — 이벤트 모달 — */
+.eicon { text-align:center; font-size:3em; margin:8px 0; }
+.edesc { text-align:center; color:#c0a060; font-size:0.85em; line-height:1.7; margin-bottom:14px; white-space:pre-line; }
+.echoice {
+  background:rgba(80,55,20,0.45); border:1px solid #7B5814;
+  color:#d4a030; padding:9px 13px; border-radius:6px;
+  cursor:pointer; font-size:0.82em; text-align:left;
+  font-family:inherit; width:100%; margin-bottom:6px;
+  transition:all .2s;
+}
+.echoice:hover { background:rgba(120,90,30,0.55); }
+
+/* — 역사 정보 모달 — */
+.hfact {
+  background:rgba(255,255,255,0.03); border:1px solid rgba(90,64,32,0.4);
+  border-radius:8px; padding:12px; margin-bottom:10px;
+}
+.hfact-head { display:flex; align-items:center; gap:8px; margin-bottom:7px; }
+.hfact-ttl  { color:#d4a030; font-weight:bold; font-size:0.88em; }
+.hfact-cat  { font-size:0.68em; color:#907050; }
+.hfact-body { font-size:0.8em; color:#b09060; line-height:1.7; }
+
+/* — 결과 리포트 — */
+.rsec {
+  background:rgba(255,255,255,0.03); border:1px solid rgba(90,64,32,0.4);
+  border-radius:8px; padding:10px; margin-bottom:10px;
+}
+.rsec h4 { color:#d4a030; font-size:0.85em; margin-bottom:7px; }
+.rstat {
+  display:flex; justify-content:space-between;
+  font-size:0.8em; padding:2px 0; color:#a08050;
+}
+.rstat .rv { color:#d4a030; font-weight:bold; }
+.histpts {
+  background:rgba(212,160,48,0.08); border:1px solid #7B5814;
+  border-radius:6px; padding:10px; margin-top:8px;
+}
+.hpt { font-size:0.78em; color:#c09040; padding:2px 0; line-height:1.5; }
+
+/* ============================================================
+   반응형
+   ============================================================ */
+@media(max-width:600px){
+  #top-bar{gap:5px; padding:0 5px;}
+  .chip{padding:2px 6px; font-size:0.72em;}
+  #horse-panel{width:135px;}
+  #inv-panel{width:130px;}
+  #dpad{display:block;}
+  #ev-log{right:140px;}
+  .yopts{grid-template-columns:1fr 1fr;}
+}
+@media(max-width:400px){
+  #horse-panel{display:none;}
+  #dpad{display:block;}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================================================
+     인트로 화면
+     ============================================================ -->
+<div id="intro-screen">
+  <div class="intro-deco">🐎</div>
+  <div class="intro-title">초원의 역참 상인</div>
+  <div class="intro-subtitle">몽골 제국 시대 · 유라시아 교역 체험</div>
+
+  <div class="intro-card">
+    <h3>📖 이야기</h3>
+    <p>때는 13세기, 몽골 제국이 유라시아를 지배하던 시대.<br>
+    당신은 말을 타고 광대한 초원을 누비는 이동 상인입니다.<br>
+    역참(야먐) 네트워크를 활용하고, 물자를 교역하며,<br>
+    말을 관리해 <strong style="color:#d4a030;">60일</strong> 안에 최고의 상인이 되세요!</p>
+    <h3 style="margin-top:10px;">🎯 목표</h3>
+    <ul>
+      <li>카라코룸 → 사마르칸트 → 바그다드 등 도시를 오가며 교역</li>
+      <li>역참(🏕️)을 이용해 말을 교체하고 체력을 보충</li>
+      <li>다양한 이벤트를 현명하게 해결하며 자산을 늘려가세요</li>
+    </ul>
+  </div>
+
+  <div class="ctrl-box">
+    🖥️ PC: <b>WASD / 방향키</b> 이동 &nbsp;|&nbsp; <b>E키</b> 상호작용<br>
+    📱 모바일: 화면 하단 방향 버튼 사용<br>
+    도시·역참에 가까이 가면 상호작용 버튼이 나타납니다
+  </div>
+
+  <button class="btn-start" onclick="startGame()">🐎 여정을 시작하다</button>
+</div>
+
+<!-- ============================================================
+     게임 화면
+     ============================================================ -->
+<div id="game-screen">
+  <!-- 메인 캔버스 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 낮/밤 오버레이 -->
+  <div id="dn-overlay"></div>
+  <!-- 날씨 오버레이 -->
+  <div id="weather-overlay"></div>
+
+  <!-- 역사 팝업 -->
+  <div id="hist-popup">
+    <div class="hp-icon" id="hp-icon">📜</div>
+    <div class="hp-text" id="hp-text"></div>
+  </div>
+
+  <!-- 상호작용 프롬프트 -->
+  <div id="interact-prompt">[ E ] 방문하기</div>
+
+  <!-- UI 오버레이 -->
+  <div id="ui-overlay">
+
+    <!-- 상단 바 -->
+    <div id="top-bar">
+      <div class="chip"><span class="lbl">💰</span><span class="val" id="ui-gold">500</span></div>
+      <div class="chip"><span class="lbl">📅</span><span class="val" id="ui-day">1일</span></div>
+      <div class="chip"><span class="lbl">🌤</span><span class="val" id="ui-wx">맑음</span></div>
+      <div class="chip"><span class="lbl">📍</span><span class="val" id="ui-loc">카라코룸</span></div>
+      <div id="top-btns">
+        <button class="ubtn" onclick="openHistoryModal()">📚 역사</button>
+        <button class="ubtn" onclick="showCurrentReport()">📊 현황</button>
+        <button class="ubtn" onclick="endGame()">⛳ 종료</button>
+      </div>
+    </div>
+
+    <!-- 위치 배지 -->
+    <div id="loc-badge">📍 카라코룸 (몽골 수도)</div>
+
+    <!-- 말 상태 패널 -->
+    <div id="horse-panel">
+      <div class="ptitle">🐎 말 상태</div>
+      <div class="sbar">
+        <div class="sbar-lbl"><span>체력</span><span id="st-v">100</span></div>
+        <div class="sbar-bg"><div class="sbar-fill bs" id="st-b" style="width:100%"></div></div>
+      </div>
+      <div class="sbar">
+        <div class="sbar-lbl"><span>먹이</span><span id="hu-v">100</span></div>
+        <div class="sbar-bg"><div class="sbar-fill bh" id="hu-b" style="width:100%"></div></div>
+      </div>
+      <div class="sbar">
+        <div class="sbar-lbl"><span>피로</span><span id="ft-v">0</span></div>
+        <div class="sbar-bg"><div class="sbar-fill bft" id="ft-b" style="width:0%"></div></div>
+      </div>
+      <div class="spd-row">속도: <span id="spd-txt" style="color:#d4a030;">보통</span></div>
+    </div>
+
+    <!-- 인벤토리 패널 -->
+    <div id="inv-panel">
+      <div class="ptitle">🎒 보유 물자</div>
+      <div id="inv-list"></div>
+      <div style="margin-top:6px;font-size:0.7em;border-top:1px solid #3a2a10;padding-top:5px;color:#907050;">
+        짐: <span id="cargo-w" style="color:#d4a030;">0/10</span>
+      </div>
+    </div>
+
+    <!-- 미니맵 -->
+    <div id="minimap-wrap">
+      <div class="mlbl">📡 지도</div>
+      <canvas id="mm-canvas" width="130" height="88"></canvas>
+    </div>
+
+    <!-- 이벤트 로그 -->
+    <div id="ev-log">
+      <div class="log-line imp">🐎 몽골 제국의 상인으로 여정을 시작합니다!</div>
+    </div>
+
+    <!-- 모바일 D-패드 -->
+    <div id="dpad">
+      <div class="dp-grid">
+        <div class="dp-btn dp-u" id="dpU">▲</div>
+        <div class="dp-btn dp-l" id="dpL">◄</div>
+        <div class="dp-btn dp-d" id="dpD">▼</div>
+        <div class="dp-btn dp-r" id="dpR">►</div>
+      </div>
+      <div class="dp-e-row">
+        <div class="dp-e" id="dpE">[ E ] 상호작용</div>
+      </div>
+    </div>
+
+  </div><!-- /ui-overlay -->
+</div><!-- /game-screen -->
+
+<!-- ============================================================
+     모달: 교역
+     ============================================================ -->
+<div class="moverlay" id="m-trade">
+  <div class="mbox">
+    <button class="mclose" onclick="closeModal('m-trade')">✕</button>
+    <div class="mtitle" id="trade-title">교역소</div>
+    <div id="trade-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     모달: 역참
+     ============================================================ -->
+<div class="moverlay" id="m-yam">
+  <div class="mbox">
+    <button class="mclose" onclick="closeModal('m-yam')">✕</button>
+    <div class="mtitle">🏕️ 역참 (야먐)</div>
+    <div style="font-size:0.8em;color:#907050;text-align:center;margin-bottom:12px;line-height:1.6;">
+      역참은 몽골 제국의 핵심 교통·통신 인프라입니다.<br>말을 교체하고 휴식을 취하세요.
+    </div>
+    <div class="yopts" id="yam-opts"></div>
+    <div id="yam-res"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     모달: 이벤트
+     ============================================================ -->
+<div class="moverlay" id="m-event">
+  <div class="mbox">
+    <div class="mtitle" id="ev-title">사건 발생!</div>
+    <div class="eicon" id="ev-icon">⚠️</div>
+    <div class="edesc" id="ev-desc"></div>
+    <div id="ev-choices"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     모달: 역사 정보
+     ============================================================ -->
+<div class="moverlay" id="m-history">
+  <div class="mbox">
+    <button class="mclose" onclick="closeModal('m-history')">✕</button>
+    <div class="mtitle">📚 역사 정보 도서관</div>
+    <div id="hist-body"></div>
+  </div>
+</div>
+
+<!-- ============================================================
+     모달: 현황/결과 보고
+     ============================================================ -->
+<div class="moverlay" id="m-report">
+  <div class="mbox">
+    <button class="mclose" id="rep-close-btn" onclick="closeModal('m-report')">✕</button>
+    <div class="mtitle" id="rep-title">📊 여정 현황 보고서</div>
+    <div id="rep-body"></div>
+    <div id="rep-restart" style="display:none;text-align:center;margin-top:14px;">
+      <button class="ubtn" onclick="location.reload()" style="padding:10px 28px;font-size:1em;">
+        🔄 새 여정 시작
+      </button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     메인 JavaScript
+     ============================================================ -->
+<script>
+"use strict";
+/* ============================================================
+   ■ SECTION 1: 상수 & 설정
+   교사가 수정하기 쉽도록 CONFIG 객체에 집중 배치
+   ============================================================ */
+const TILE_SIZE = 48;
+const MAP_COLS  = 60;
+const MAP_ROWS  = 40;
+
+// 타일 종류
+const T = { GRASS:0, DESERT:1, MOUNTAIN:2, FOREST:3, RIVER:4, ROAD:5 };
+
+// 타일 색상 배열 (로우폴리 느낌을 위해 2~3가지 변형)
+const TILE_CLR = {
+  [T.GRASS]:   ['#7AB648','#86C253','#6EA040'],
+  [T.DESERT]:  ['#D4A952','#C99840','#DFB760'],
+  [T.MOUNTAIN]:['#8B7355','#7A6245','#9C8467'],
+  [T.FOREST]:  ['#4A7C3F','#3D6B33','#587E4A'],
+  [T.RIVER]:   ['#4A90D9','#3A80C9','#5AA0E9'],
+  [T.ROAD]:    ['#C4A35A','#B49248','#D4B36A'],
+};
+
+/** 🔧 교사 수정 포인트: 게임 밸런스 파라미터 */
+const CFG = {
+  TOTAL_DAYS           : 60,    // 총 게임 일수
+  START_GOLD           : 500,   // 시작 골드
+  MAX_CARGO            : 10,    // 최대 화물 무게
+  HORSE_DECAY_MOVE     : 0.14,  // 이동 시 체력 감소
+  HORSE_HUNGER_DECAY   : 0.04,  // 시간당 배고픔 감소
+  HORSE_FATIGUE_ADD    : 0.09,  // 이동 시 피로 증가
+  HORSE_FATIGUE_HEAL   : 0.018, // 정지 시 피로 회복
+  EVENT_CHANCE         : 0.0007,// 이동 중 이벤트 확률
+  YAM_REST_COST        : 5,     // 역참 휴식 비용
+  YAM_FEED_COST        : 20,    // 역참 먹이 비용
+  YAM_EXCHANGE_COST    : 150,   // 역참 말 교체 비용
+  YAM_WATER_COST       : 10,    // 역참 물 비용
+  DAY_CYCLE_FRAMES     : 3600,  // 낮/밤 사이클 (프레임)
+  WEATHER_INTERVAL     : 1800,  // 날씨 변화 간격 (프레임)
+  PLAYER_SPEED         : 3.0,   // 기본 이동 속도
+};
+
+/* ============================================================
+   ■ SECTION 2: 게임 데이터 (도시·역참·상품·이벤트·역사)
+   교사가 손쉽게 수정·확장 가능
+   ============================================================ */
+
+/** 도시 데이터 */
+const CITIES = [
+  {
+    id:'karakorum', name:'카라코룸', icon:'🏛️', color:'#d4a030',
+    tx:38, ty:14,
+    desc:'몽골 제국의 수도. 오고타이 칸이 1235년 건설한 모든 교역로의 중심.',
+    prices:{ 비단:80, 향신료:130, 차:55, 금속:70, 모피:40, 도자기:110 },
+    buy:1.00, sell:0.88,
+    hist:'카라코룸은 1235년 오고타이 칸이 건설한 몽골 제국의 수도입니다. 동서 교역의 중심지로, 세계 각지 상인들이 모여들었습니다.'
+  },
+  {
+    id:'dadu', name:'대도 (大都)', icon:'🏯', color:'#e05030',
+    tx:52, ty:18,
+    desc:'중국 북부 대도시. 비단·도자기의 주요 생산지. 현재의 베이징.',
+    prices:{ 비단:50, 향신료:160, 차:38, 금속:95, 모피:85, 도자기:58 },
+    buy:1.00, sell:0.88,
+    hist:'대도(大都)는 현재의 베이징으로, 쿠빌라이 칸이 원나라 수도로 삼았습니다. 마르코 폴로가 방문하여 "칸발리크"라 기록했습니다.'
+  },
+  {
+    id:'samarkand', name:'사마르칸트', icon:'🕌', color:'#30a0e0',
+    tx:18, ty:16,
+    desc:'중앙아시아의 교역 요충지. 실크로드 동서 교역의 핵심 도시.',
+    prices:{ 비단:125, 향신료:78, 차:95, 금속:58, 모피:105, 도자기:135 },
+    buy:1.00, sell:0.88,
+    hist:'사마르칸트는 실크로드의 핵심 거점으로, 동서 문명이 교류하는 중앙아시아 최대 교역 도시였습니다. 다양한 종교와 문화가 공존했습니다.'
+  },
+  {
+    id:'baghdad', name:'바그다드', icon:'🌙', color:'#e08030',
+    tx:7, ty:22,
+    desc:'이슬람 세계의 중심. 향신료·학문·의학의 도시.',
+    prices:{ 비단:155, 향신료:48, 차:125, 금속:48, 모피:145, 도자기:158 },
+    buy:1.00, sell:0.88,
+    hist:'바그다드는 아바스 왕조의 수도로 이슬람 황금기의 중심지였습니다. 1258년 몽골에 정복된 후에도 중요한 교역·문화 중심지로 남았습니다.'
+  }
+];
+
+/** 역참(야먐) 데이터 */
+const YAMS = [
+  { id:'y1', name:'동방 역참',     tx:45, ty:16, desc:'카라코룸↔대도 중간 역참' },
+  { id:'y2', name:'초원 역참',     tx:49, ty:17, desc:'동부 초원 역참' },
+  { id:'y3', name:'서방 관문 역참',tx:30, ty:15, desc:'카라코룸 서쪽 관문 역참' },
+  { id:'y4', name:'중앙 역참',     tx:24, ty:16, desc:'중앙아시아 역참' },
+  { id:'y5', name:'사막 경계 역참',tx:13, ty:18, desc:'사막 진입 전 역참' },
+  { id:'y6', name:'서역 역참',     tx:11, ty:20, desc:'서쪽 교역로 역참' },
+];
+
+/** 교역 상품 데이터 */
+const GOODS = {
+  '비단'  :{ icon:'🧵', w:1, desc:'중국산 최고급 비단. 서방에서 금보다 귀했습니다.' },
+  '향신료':{ icon:'🌶️', w:1, desc:'인도·동남아의 향신료. 음식·약재·방부제로 사용.' },
+  '차'    :{ icon:'🍵', w:1, desc:'중국의 특산 차. 몽골과 중앙아시아에서 매우 인기.' },
+  '금속'  :{ icon:'⚔️', w:2, desc:'철·구리 등의 금속. 무기와 도구 제작에 필수.' },
+  '모피'  :{ icon:'🦊', w:1, desc:'북방의 귀한 모피. 추운 지역 귀족층에 인기.' },
+  '도자기':{ icon:'🏺', w:2, desc:'중국산 고급 도자기. 서방에서 매우 높은 가격에 거래.' },
+};
+
+/** 랜덤 이벤트 데이터 */
+const EVENTS = [
+  {
+    id:'sandstorm', title:'🌪️ 모래폭풍!', icon:'🌪️',
+    desc:'갑자기 강한 모래폭풍이 불어닥칩니다!\n앞이 보이지 않는 상황에서 어떻게 하시겠습니까?',
+    choices:[
+      { text:'천막을 치고 폭풍이 지나가길 기다린다',
+        fn(s){ s.days+=2; s.horse.stamina=Math.min(s.horse.stamina+20,100);
+               return{msg:'2일 기다려 폭풍이 걷혔습니다. 말 체력이 회복됐습니다!',t:'ok'}; }},
+      { text:'강행군으로 폭풍을 뚫고 나아간다',
+        fn(s){ s.horse.stamina=Math.max(s.horse.stamina-30,0);
+               s.horse.fatigue=Math.min(s.horse.fatigue+40,100);
+               return{msg:'폭풍을 뚫었지만 말이 많이 지쳤습니다!',t:'bad'}; }},
+    ],
+    hist:'실크로드 여행자들에게 모래폭풍은 가장 두려운 자연 현상이었습니다. 이동 속도가 크게 감소합니다.'
+  },
+  {
+    id:'wolf', title:'🐺 늑대 습격!', icon:'🐺',
+    desc:'초원에서 늑대 무리가 나타났습니다!\n당신의 말과 화물이 위험에 처했습니다.',
+    choices:[
+      { text:'불을 피워 늑대를 쫓아낸다 (15골드 소비)',
+        fn(s){ if(s.gold<15)return{msg:'골드가 부족합니다!',t:'bad'};
+               s.gold-=15; return{msg:'불을 피워 늑대를 쫓았습니다. (−15골드)',t:'ok'}; }},
+      { text:'빠르게 달려 도망친다',
+        fn(s){ s.horse.stamina=Math.max(s.horse.stamina-20,0);
+               s.horse.fatigue=Math.min(s.horse.fatigue+25,100);
+               const ks=Object.keys(s.inventory).filter(k=>s.inventory[k]>0);
+               if(ks.length>0&&Math.random()<0.4){
+                 const lost=ks[Math.floor(Math.random()*ks.length)];
+                 s.inventory[lost]=Math.max(s.inventory[lost]-1,0);
+                 return{msg:`달아나다 ${lost} 1개를 잃었습니다!`,t:'bad'};
+               }
+               return{msg:'달아나 늑대를 따돌렸습니다. 말이 지쳤습니다.',t:'bad'}; }},
+    ],
+    hist:'초원 여행에서 맹수는 큰 위협이었습니다. 몽골 유목민들은 항상 경계를 늦추지 않았습니다.'
+  },
+  {
+    id:'merchant', title:'🤝 상인 조우', icon:'🤝',
+    desc:'지나가던 대상(隊商)이 말을 겁니다.\n"형제여, 나에게 좋은 물건이 있다네!"',
+    choices:[
+      { text:'상인의 물건을 확인한다 (50골드)',
+        fn(s){ if(s.gold<50)return{msg:'골드가 부족합니다!',t:'bad'};
+               const w=cargoWeight(s);
+               if(w+2>CFG.MAX_CARGO)return{msg:'짐이 너무 많습니다!',t:'bad'};
+               s.gold-=50;
+               const g=Object.keys(GOODS)[Math.floor(Math.random()*Object.keys(GOODS).length)];
+               s.inventory[g]=(s.inventory[g]||0)+2;
+               return{msg:`50골드에 ${g} 2개를 얻었습니다!`,t:'ok'}; }},
+      { text:'정중히 거절하고 지나간다',
+        fn(){ return{msg:'상인과 짧게 대화를 나누고 지나쳤습니다.',t:''}; }},
+    ],
+    hist:'실크로드에서는 다양한 민족의 상인들이 서로 물건과 정보를 교환했습니다. 이런 교류가 동서 문화 교류의 핵심이었습니다.'
+  },
+  {
+    id:'nomad', title:'🏕️ 유목민의 환대', icon:'🏕️',
+    desc:'우호적인 몽골 유목민 가족이 게르(유목 천막)에 초대합니다.\n따뜻한 환대를 받을 수 있습니다.',
+    choices:[
+      { text:'감사히 환대를 받아들인다 (+1일 소요)',
+        fn(s){ s.horse.stamina=Math.min(s.horse.stamina+30,100);
+               s.horse.hunger=Math.min(s.horse.hunger+40,100);
+               s.horse.fatigue=Math.max(s.horse.fatigue-30,0);
+               s.days+=1;
+               return{msg:'유목민의 환대로 말이 충분히 쉬었습니다! (1일 소요)',t:'ok'}; }},
+      { text:'시간이 없어 정중히 거절한다',
+        fn(){ return{msg:'유목민들이 길을 알려주었습니다.',t:''}; }},
+    ],
+    hist:'몽골의 환대 문화(Mongolian hospitality)는 매우 유명했습니다. 여행자에게 음식·숙소를 제공하는 것이 몽골 전통의 핵심 가치였습니다.'
+  },
+  {
+    id:'lost', title:'🗺️ 길을 잃다', icon:'😰',
+    desc:'광대한 초원에서 길을 잃어버렸습니다!\n방향을 찾아야 합니다.',
+    choices:[
+      { text:'별자리를 보고 방향을 찾는다',
+        fn(s){ if(Math.random()<0.65)return{msg:'별자리로 방향을 찾았습니다!',t:'ok'};
+               s.days+=2; return{msg:'방향 찾기 실패. 2일을 헤맸습니다.',t:'bad'}; }},
+      { text:'역참을 찾아 안내를 요청한다 (30골드)',
+        fn(s){ if(s.gold<30)return{msg:'골드가 부족합니다!',t:'bad'};
+               s.gold-=30; return{msg:'30골드에 안내인을 구해 안전하게 길을 찾았습니다.',t:'ok'}; }},
+    ],
+    hist:'역참 시스템은 길 안내 기능도 담당했습니다. 역참 관리인들은 주변 지리에 밝아 여행자를 도왔습니다.'
+  },
+  {
+    id:'rare', title:'✨ 희귀 상품 발견!', icon:'💎',
+    desc:'초원 한가운데서 특별한 상인을 만났습니다.\n매우 귀한 물건을 저렴하게 팔고 있습니다!',
+    choices:[
+      { text:'귀한 비단을 구매한다 (80골드, 비단 3개)',
+        fn(s){ if(s.gold<80)return{msg:'골드가 부족합니다!',t:'bad'};
+               if(cargoWeight(s)+3>CFG.MAX_CARGO)return{msg:'짐이 너무 많습니다!',t:'bad'};
+               s.gold-=80; s.inventory['비단']=(s.inventory['비단']||0)+3;
+               return{msg:'귀한 비단 3개를 80골드에 구매했습니다!',t:'ok'}; }},
+      { text:'흥미롭지만 통과한다',
+        fn(){ return{msg:'다음 기회를 기대하며 지나쳤습니다.',t:''}; }},
+    ],
+    hist:'실크로드에는 예상치 못한 곳에서 귀한 물건을 발견하기도 했습니다. 상인들은 항상 기회를 노렸습니다.'
+  },
+];
+
+/** 역사 정보 컬렉션 */
+const HFACTS = [
+  { icon:'🏕️', title:'역참(야먐) 제도',
+    cat:'교통·통신',
+    body:'역참(야먐, Yam)은 몽골 제국이 건설한 역참 제도로, 주요 도로를 따라 약 25~30km 간격으로 역참이 설치되었습니다. 여기서 말을 교체하고 쉴 수 있어, 긴급 전령이 하루에 최대 400km를 이동할 수 있었습니다. 이 시스템은 제국 전역의 정보 전달과 통치를 가능하게 했습니다.' },
+  { icon:'🗺️', title:'실크로드와 팍스 몽골리카',
+    cat:'교역·외교',
+    body:'"팍스 몽골리카(Pax Mongolica, 몽골의 평화)" 시대에 실크로드는 최전성기를 누렸습니다. 몽골의 통일 덕분에 상인들은 안전하게 동서를 오갈 수 있었으며, 마르코 폴로 같은 서방 여행자들이 동아시아를 방문할 수 있었습니다.' },
+  { icon:'🐎', title:'몽골의 말 문화',
+    cat:'생활·문화',
+    body:'몽골인들에게 말은 생존의 핵심이었습니다. 전사 한 명이 여러 필의 말을 교대로 사용하여 빠른 이동이 가능했습니다. 말 젖(마유)은 중요한 식량이기도 했으며, 발효시킨 마유(쿠미스)는 몽골 전통 음료였습니다.' },
+  { icon:'🏛️', title:'카라코룸의 국제성',
+    cat:'문화·도시',
+    body:'몽골 제국의 수도 카라코룸에는 중국, 페르시아, 유럽 등 세계 각지에서 온 사람들이 살았습니다. 불교·이슬람·기독교 사원이 공존했고, 다양한 언어가 사용되었습니다. 프랑스 수사 윌리엄 루브룩이 이 도시를 방문하고 기록을 남겼습니다.' },
+  { icon:'🌍', title:'동서 문물 교류',
+    cat:'문화·기술',
+    body:'몽골 제국 시대에 많은 기술과 물건이 동서로 전파되었습니다. 중국의 화약·인쇄술·나침반이 서방으로 전해졌고, 이슬람의 수학·천문학·의학이 동방으로 전해졌습니다. 이 시기의 교류가 유럽 르네상스에도 영향을 주었습니다.' },
+  { icon:'🏕️', title:'유목민의 생활',
+    cat:'생활·풍속',
+    body:'몽골 유목민들은 계절에 따라 초원을 이동하는 생활을 했습니다. 게르(Ger)라는 이동식 원형 천막에 살면서 소, 말, 양, 낙타를 키웠습니다. 이런 유목 생활이 몽골 기마 전사들의 강인함과 기동성의 원천이었습니다.' },
+];
+
+/* ============================================================
+   ■ SECTION 3: 게임 상태
+   ============================================================ */
+let G = null; // 전역 게임 상태
+
+function createState(){
+  return {
+    gold: CFG.START_GOLD,
+    days: 1,
+    running: true,
+    paused: false,
+    // 통계
+    stat:{
+      dist:0, citiesVisited:new Set(),
+      yamUsed:0, events:0, profit:0
+    },
+    // 플레이어
+    pl:{
+      x: CITIES[0].tx*TILE_SIZE + TILE_SIZE/2,
+      y: CITIES[0].ty*TILE_SIZE + TILE_SIZE/2,
+      dir:'right', moving:false,
+      animF:0, animT:0
+    },
+    // 말
+    horse:{ stamina:100, hunger:100, fatigue:0, quality:'medium' },
+    // 인벤토리
+    inventory:{ '비단':0,'향신료':0,'차':0,'금속':0,'모피':0,'도자기':0 },
+    // 날씨·시간
+    wx:{ cur:'clear', timer:0 },
+    tod:{ val:0.3 }, // 0=새벽, 0.5=낮, 1=밤
+    // 카메라
+    cam:{ x:0, y:0 },
+    // 파티클
+    pts:[],
+    // 근처 장소
+    nearby:null,
+    // 역사 팝업 타이머
+    hpTimer:0,
+    // 날짜 타이머
+    dayTimer:0,
+  };
+}
+
+/* ============================================================
+   ■ SECTION 4: 맵 생성
+   ============================================================ */
+let MAP = [];
+
+function generateMap(){
+  // 기본 초원
+  MAP = Array.from({length:MAP_ROWS},()=>Array(MAP_COLS).fill(T.GRASS));
+
+  // 1. 경계 산악
+  for(let r=0;r<MAP_ROWS;r++){
+    for(let c=0;c<MAP_COLS;c++){
+      if(r<4||r>35||c<2||c>57) MAP[r][c]=T.MOUNTAIN;
+    }
+  }
+  // 2. 중앙아시아 산맥 (텐산 산맥)
+  for(let c=14;c<22;c++)
+    for(let r=4;r<11;r++)
+      if(Math.random()<0.55) MAP[r][c]=T.MOUNTAIN;
+
+  // 3. 서부 산악 (힌두쿠시·코카서스)
+  for(let c=6;c<14;c++)
+    for(let r=4;r<15;r++)
+      if(Math.random()<0.48) MAP[r][c]=T.MOUNTAIN;
+
+  // 4. 서부·중앙 사막 (카라쿰, 키질쿰 사막)
+  for(let r=18;r<35;r++)
+    for(let c=4;c<26;c++)
+      if(Math.random()<0.62) MAP[r][c]=T.DESERT;
+
+  // 5. 고비 사막 (동부)
+  for(let r=21;r<33;r++)
+    for(let c=30;c<50;c++)
+      if(Math.random()<0.28) MAP[r][c]=T.DESERT;
+
+  // 6. 동부 숲
+  for(let r=5;r<20;r++)
+    for(let c=46;c<58;c++)
+      if(Math.random()<0.22) MAP[r][c]=T.FOREST;
+
+  // 7. 강 (아무다리야 느낌)
+  for(let r=15;r<27;r++){
+    if(r>=0&&r<MAP_ROWS){ MAP[r][21]=T.RIVER; }
+    if(r<24&&22<MAP_COLS){ MAP[r][22]=T.RIVER; }
+  }
+
+  // 8. 도로(실크로드) 생성
+  const routes=[
+    [[38,14],[52,18]],  // 카라코룸 ↔ 대도
+    [[38,14],[18,16]],  // 카라코룸 ↔ 사마르칸트
+    [[18,16],[7,22]],   // 사마르칸트 ↔ 바그다드
+  ];
+  routes.forEach(([a,b])=>paintRoad(a,b));
+
+  // 9. 도시·역참 주변 평탄화
+  [...CITIES,...YAMS].forEach(loc=>{
+    const range=loc.icon?3:2;
+    for(let dr=-range;dr<=range;dr++)
+      for(let dc=-range;dc<=range;dc++){
+        const r=loc.ty+dr, c=loc.tx+dc;
+        if(inBounds(r,c)&&MAP[r][c]!==T.MOUNTAIN)
+          MAP[r][c]=(Math.abs(dr)+Math.abs(dc)<=1)?T.ROAD:T.GRASS;
+      }
+  });
+}
+
+/** 두 타일 좌표 사이에 도로를 그린다 */
+function paintRoad([c1,r1],[c2,r2]){
+  const steps=Math.max(Math.abs(c2-c1),Math.abs(r2-r1));
+  for(let i=0;i<=steps;i++){
+    const t=steps>0?i/steps:0;
+    const c=Math.round(c1+(c2-c1)*t);
+    const r=Math.round(r1+(r2-r1)*t);
+    if(inBounds(r,c)&&MAP[r][c]!==T.MOUNTAIN)
+      MAP[r][c]=T.ROAD;
+  }
+}
+
+function inBounds(r,c){ return r>=0&&r<MAP_ROWS&&c>=0&&c<MAP_COLS; }
+
+/* ============================================================
+   ■ SECTION 5: 렌더러
+   ============================================================ */
+let canvas,ctx,mmCanvas,mmCtx;
+
+function initCanvas(){
+  canvas=document.getElementById('gameCanvas');
+  mmCanvas=document.getElementById('mm-canvas');
+  ctx=canvas.getContext('2d');
+  mmCtx=mmCanvas.getContext('2d');
+  resize();
+  window.addEventListener('resize',resize);
+}
+
+function resize(){
+  if(!canvas)return;
+  canvas.width=window.innerWidth;
+  canvas.height=window.innerHeight;
+}
+
+/** メインレンダリング */
+function render(){
+  if(!ctx||!G)return;
+  const W=canvas.width, H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  updateCam(W,H);
+  drawMap(W,H);
+  drawLocations();
+  drawPlayer();
+  drawParticles();
+  drawMinimap();
+  updateOverlays();
+}
+
+function updateCam(W,H){
+  const tx=G.pl.x-W/2;
+  const ty=G.pl.y-H/2;
+  const maxX=Math.max(0,MAP_COLS*TILE_SIZE-W);
+  const maxY=Math.max(0,MAP_ROWS*TILE_SIZE-H);
+  G.cam.x=Math.max(0,Math.min(tx,maxX));
+  G.cam.y=Math.max(0,Math.min(ty,maxY));
+}
+
+function drawMap(W,H){
+  const sc=Math.floor(G.cam.x/TILE_SIZE);
+  const ec=Math.min(MAP_COLS-1,Math.ceil((G.cam.x+W)/TILE_SIZE));
+  const sr=Math.floor(G.cam.y/TILE_SIZE);
+  const er=Math.min(MAP_ROWS-1,Math.ceil((G.cam.y+H)/TILE_SIZE));
+
+  for(let r=sr;r<=er;r++){
+    for(let c=sc;c<=ec;c++){
+      const tile=MAP[r]?MAP[r][c]:T.GRASS;
+      const clrs=TILE_CLR[tile]||TILE_CLR[T.GRASS];
+      const ci=(r*7+c*3)%clrs.length;
+      const sx=c*TILE_SIZE-G.cam.x;
+      const sy=r*TILE_SIZE-G.cam.y;
+
+      ctx.fillStyle=clrs[ci];
+      ctx.fillRect(sx,sy,TILE_SIZE,TILE_SIZE);
+
+      // 타일 테두리 (로우폴리 느낌)
+      ctx.strokeStyle='rgba(0,0,0,0.05)';
+      ctx.lineWidth=0.5;
+      ctx.strokeRect(sx,sy,TILE_SIZE,TILE_SIZE);
+
+      // 타일 장식
+      drawTileDeco(tile,sx,sy,r,c);
+    }
+  }
+}
+
+function drawTileDeco(tile,sx,sy,r,c){
+  const seed=(r*1000+c)|0;
+  if(tile===T.MOUNTAIN&&seed%3===0){
+    ctx.fillStyle='rgba(140,120,90,0.35)';
+    ctx.beginPath();
+    ctx.moveTo(sx+TILE_SIZE/2,sy+7);
+    ctx.lineTo(sx+TILE_SIZE-7,sy+TILE_SIZE-7);
+    ctx.lineTo(sx+7,sy+TILE_SIZE-7);
+    ctx.closePath();
+    ctx.fill();
+  } else if(tile===T.FOREST&&seed%2===0){
+    ctx.fillStyle='rgba(25,75,25,0.3)';
+    ctx.beginPath();
+    ctx.arc(sx+TILE_SIZE/2,sy+TILE_SIZE/2,9,0,Math.PI*2);
+    ctx.fill();
+  } else if(tile===T.DESERT&&seed%4===0){
+    ctx.strokeStyle='rgba(190,150,70,0.18)';
+    ctx.lineWidth=1;
+    ctx.beginPath();
+    ctx.moveTo(sx+5,sy+TILE_SIZE/2);
+    ctx.quadraticCurveTo(sx+TILE_SIZE/2,sy+TILE_SIZE/2-5,sx+TILE_SIZE-5,sy+TILE_SIZE/2);
+    ctx.stroke();
+  } else if(tile===T.RIVER){
+    ctx.fillStyle='rgba(100,180,255,0.25)';
+    ctx.fillRect(sx+TILE_SIZE/4,sy,TILE_SIZE/2,TILE_SIZE);
+  }
+}
+
+function drawLocations(){
+  const cx=G.cam.x, cy=G.cam.y;
+  const W=canvas.width, H=canvas.height;
+
+  // 역참
+  YAMS.forEach(y=>{
+    const sx=y.tx*TILE_SIZE-cx, sy=y.ty*TILE_SIZE-cy;
+    if(sx<-80||sx>W+80||sy<-80||sy>H+80)return;
+
+    ctx.fillStyle='rgba(150,110,45,0.82)';
+    ctx.beginPath();
+    ctx.arc(sx+TILE_SIZE/2,sy+TILE_SIZE/2,19,0,Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle='#d4a030';ctx.lineWidth=2;ctx.stroke();
+
+    ctx.font='16px sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('🏕️',sx+TILE_SIZE/2,sy+TILE_SIZE/2);
+
+    ctx.fillStyle='#d4a030';
+    ctx.font='bold 8px Malgun Gothic,sans-serif';
+    ctx.fillText(y.name,sx+TILE_SIZE/2,sy+TILE_SIZE+2);
+  });
+
+  // 도시
+  CITIES.forEach(ci=>{
+    const sx=ci.tx*TILE_SIZE-cx, sy=ci.ty*TILE_SIZE-cy;
+    if(sx<-90||sx>W+90||sy<-90||sy>H+90)return;
+
+    // 그림자
+    ctx.fillStyle='rgba(0,0,0,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(sx+TILE_SIZE/2,sy+TILE_SIZE-2,23,7,0,0,Math.PI*2);
+    ctx.fill();
+
+    // 도시 원
+    ctx.fillStyle=ci.color;
+    ctx.beginPath();
+    ctx.arc(sx+TILE_SIZE/2,sy+TILE_SIZE/2,25,0,Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.stroke();
+
+    // 아이콘
+    ctx.font='19px sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(ci.icon,sx+TILE_SIZE/2,sy+TILE_SIZE/2);
+
+    // 도시 이름 배경
+    const nw=ci.name.length*7.5+12;
+    ctx.fillStyle='rgba(15,8,3,0.82)';
+    ctx.fillRect(sx+TILE_SIZE/2-nw/2,sy+TILE_SIZE+3,nw,15);
+    ctx.fillStyle='#fff';
+    ctx.font='bold 9px Malgun Gothic,sans-serif';
+    ctx.fillText(ci.name,sx+TILE_SIZE/2,sy+TILE_SIZE+10.5);
+  });
+}
+
+function drawPlayer(){
+  if(!G)return;
+  const sx=G.pl.x-G.cam.x;
+  const sy=G.pl.y-G.cam.y;
+
+  // 그림자
+  ctx.fillStyle='rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(sx,sy+14,15,5,0,0,Math.PI*2);
+  ctx.fill();
+
+  const bob=G.pl.moving?Math.sin(G.pl.animF*0.3)*2.2:0;
+
+  ctx.save();
+  ctx.translate(sx,sy+bob);
+  if(G.pl.dir==='left')ctx.scale(-1,1);
+  drawHorse(ctx,G.horse.stamina,G.pl.moving,G.pl.animF);
+  ctx.restore();
+
+  // 체력 위험 경고
+  if(G.horse.stamina<20){
+    const p=0.5+0.5*Math.sin(Date.now()*0.006);
+    ctx.globalAlpha=p;
+    ctx.font='13px sans-serif';
+    ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('⚠️',sx,sy-32);
+    ctx.globalAlpha=1;
+  }
+}
+
+/** 말+상인을 Canvas API로 직접 그린다 */
+function drawHorse(ctx,stamina,moving,frame){
+  const hr=stamina/100;
+  const bc=`hsl(${25+hr*12},${45+hr*22}%,${38+hr*10}%)`;
+  const mc='#2e1608';
+
+  // 몸통
+  ctx.fillStyle=bc;
+  ctx.beginPath();
+  ctx.ellipse(0,0,18,10,-0.08,0,Math.PI*2);
+  ctx.fill();
+
+  // 목
+  ctx.beginPath();
+  ctx.ellipse(12,-8,7,10,0.5,0,Math.PI*2);
+  ctx.fill();
+
+  // 머리
+  ctx.beginPath();
+  ctx.ellipse(19,-14,8,5,0.18,0,Math.PI*2);
+  ctx.fill();
+
+  // 갈기
+  ctx.fillStyle=mc;
+  ctx.beginPath();
+  ctx.moveTo(4,-8);
+  ctx.quadraticCurveTo(9,-17,16,-12);
+  ctx.quadraticCurveTo(11,-8,4,-8);
+  ctx.fill();
+
+  // 꼬리
+  ctx.beginPath();
+  ctx.moveTo(-15,0);
+  ctx.quadraticCurveTo(-23,-5,-21,8);
+  ctx.quadraticCurveTo(-18,10,-14,5);
+  ctx.fill();
+
+  // 다리 (이동 애니메이션)
+  const la=moving?Math.sin(frame*0.4)*5:0;
+  ctx.strokeStyle=bc; ctx.lineWidth=3; ctx.lineCap='round';
+  [[9,la],[13,-la],[-8,-la],[-12,la]].forEach(([bx,off])=>{
+    ctx.beginPath(); ctx.moveTo(bx,6); ctx.lineTo(bx+off,16); ctx.stroke();
+  });
+
+  // 눈
+  ctx.fillStyle='#100806';
+  ctx.beginPath();ctx.arc(22,-15,2,0,Math.PI*2);ctx.fill();
+
+  // 상인 몸체
+  ctx.fillStyle='#7B3F1A';
+  ctx.beginPath();ctx.ellipse(2,-12,5,7,0.08,0,Math.PI*2);ctx.fill();
+
+  // 상인 머리
+  ctx.fillStyle='#b07830';
+  ctx.beginPath();ctx.arc(3,-19,4.5,0,Math.PI*2);ctx.fill();
+
+  // 전통 모자
+  ctx.fillStyle='#5a2a08';
+  ctx.beginPath();
+  ctx.moveTo(-2,-21);ctx.lineTo(3,-28);ctx.lineTo(8,-21);
+  ctx.closePath();ctx.fill();
+}
+
+function drawParticles(){
+  G.pts.forEach(p=>{
+    ctx.globalAlpha=p.a;
+    ctx.fillStyle=p.c;
+    ctx.beginPath();ctx.arc(p.x-G.cam.x,p.y-G.cam.y,p.s,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawMinimap(){
+  if(!mmCtx||!G)return;
+  const MW=mmCanvas.width, MH=mmCanvas.height;
+  const sx=MW/MAP_COLS, sy=MH/MAP_ROWS;
+
+  mmCtx.fillStyle='#1a0f05';mmCtx.fillRect(0,0,MW,MH);
+
+  for(let r=0;r<MAP_ROWS;r++){
+    for(let c=0;c<MAP_COLS;c++){
+      const tile=MAP[r]?MAP[r][c]:T.GRASS;
+      mmCtx.fillStyle=(TILE_CLR[tile]||TILE_CLR[T.GRASS])[0];
+      mmCtx.fillRect(c*sx,r*sy,sx+0.5,sy+0.5);
+    }
+  }
+  YAMS.forEach(y=>{
+    mmCtx.fillStyle='#d4a030';
+    mmCtx.fillRect(y.tx*sx-1,y.ty*sy-1,3,3);
+  });
+  CITIES.forEach(ci=>{
+    mmCtx.fillStyle=ci.color;
+    mmCtx.beginPath();mmCtx.arc(ci.tx*sx,ci.ty*sy,3,0,Math.PI*2);mmCtx.fill();
+  });
+
+  // 플레이어
+  const px=(G.pl.x/TILE_SIZE)*sx, py=(G.pl.y/TILE_SIZE)*sy;
+  mmCtx.fillStyle='#fff';
+  mmCtx.beginPath();mmCtx.arc(px,py,2.5,0,Math.PI*2);mmCtx.fill();
+}
+
+function updateOverlays(){
+  if(!G)return;
+  // 낮/밤
+  const v=G.tod.val;
+  const el=document.getElementById('dn-overlay');
+  if(el){
+    let r=0,g=0,b=50,a=0;
+    if(v<0.2){a=0.55*(1-v/0.2);}
+    else if(v<0.45){a=0;}
+    else if(v<0.7){const t=(v-0.45)/0.25;a=t*0.28;r=140;g=70;b=20;}
+    else{const t=(v-0.7)/0.3;a=0.28+t*0.33;r=0;g=0;b=50;}
+    el.style.background=`rgba(${r},${g},${b},${a})`;
+  }
+}
+
+/* ============================================================
+   ■ SECTION 6: 입력 처리
+   ============================================================ */
+const KEYS={};
+function initInput(){
+  document.addEventListener('keydown',e=>{
+    KEYS[e.key]=true; KEYS[e.code]=true;
+    if((e.key==='e'||e.key==='E')&&G&&!G.paused) doInteract();
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))
+      e.preventDefault();
+  });
+  document.addEventListener('keyup',e=>{KEYS[e.key]=false;KEYS[e.code]=false;});
+
+  // D-패드
+  [['dpU','ArrowUp'],['dpD','ArrowDown'],['dpL','ArrowLeft'],['dpR','ArrowRight']].forEach(([id,k])=>{
+    const el=document.getElementById(id);
+    if(!el)return;
+    const dn=ev=>{ev.preventDefault();KEYS[k]=true;};
+    const up=ev=>{ev.preventDefault();KEYS[k]=false;};
+    el.addEventListener('touchstart',dn,{passive:false});
+    el.addEventListener('touchend',up,{passive:false});
+    el.addEventListener('mousedown',()=>KEYS[k]=true);
+    el.addEventListener('mouseup',()=>KEYS[k]=false);
+    el.addEventListener('mouseleave',()=>KEYS[k]=false);
+  });
+  const dpE=document.getElementById('dpE');
+  if(dpE){
+    dpE.addEventListener('touchstart',ev=>{ev.preventDefault();doInteract();},{passive:false});
+    dpE.addEventListener('click',()=>doInteract());
+  }
+}
+
+/* ============================================================
+   ■ SECTION 7: 이동 & 물리 시스템
+   ============================================================ */
+function updateMovement(){
+  if(!G||G.paused)return;
+  const pl=G.pl, horse=G.horse;
+  if(horse.stamina<=0){pl.moving=false;return;}
+
+  const fatigM=1-(horse.fatigue/100)*0.5;
+  const wxM={clear:1,cloudy:0.9,rain:0.72,sandstorm:0.38}[G.wx.cur]||1;
+  const spd=CFG.PLAYER_SPEED*fatigM*wxM;
+
+  let dx=0,dy=0;
+  if(KEYS['ArrowUp']   ||KEYS['w']||KEYS['W']||KEYS['KeyW'])dy=-spd;
+  if(KEYS['ArrowDown'] ||KEYS['s']||KEYS['S']||KEYS['KeyS'])dy= spd;
+  if(KEYS['ArrowLeft'] ||KEYS['a']||KEYS['A']||KEYS['KeyA']){dx=-spd;pl.dir='left';}
+  if(KEYS['ArrowRight']||KEYS['d']||KEYS['D']||KEYS['KeyD']){dx= spd;pl.dir='right';}
+
+  if(dx!==0&&dy!==0){dx*=0.707;dy*=0.707;}
+
+  if(dx!==0||dy!==0){
+    const nx=pl.x+dx, ny=pl.y+dy;
+    if(!isBlocked(nx,ny)){
+      pl.x=Math.max(TILE_SIZE,Math.min(nx,(MAP_COLS-1)*TILE_SIZE));
+      pl.y=Math.max(TILE_SIZE,Math.min(ny,(MAP_ROWS-1)*TILE_SIZE));
+      pl.moving=true;
+
+      horse.stamina=Math.max(0,horse.stamina-CFG.HORSE_DECAY_MOVE);
+      horse.fatigue=Math.min(100,horse.fatigue+CFG.HORSE_FATIGUE_ADD);
+      G.stat.dist+=Math.hypot(dx,dy)/TILE_SIZE;
+
+      if(Math.random()<0.18) spawnDust(pl.x,pl.y+14);
+      if(Math.random()<CFG.EVENT_CHANCE&&!G.paused) triggerEvent();
+    } else {pl.moving=false;}
+
+    pl.animT++;
+    if(pl.animT>3){pl.animF++;pl.animT=0;}
+  } else {
+    pl.moving=false;
+    horse.fatigue=Math.max(0,horse.fatigue-CFG.HORSE_FATIGUE_HEAL);
+  }
+}
+
+function isBlocked(wx,wy){
+  const c=Math.floor(wx/TILE_SIZE), r=Math.floor(wy/TILE_SIZE);
+  if(!inBounds(r,c))return true;
+  const t=MAP[r][c];
+  return t===T.MOUNTAIN||t===T.RIVER;
+}
+
+/* ============================================================
+   ■ SECTION 8: 게임 시스템 (날씨·시간·파티클·근처 체크)
+   ============================================================ */
+function updateSystems(){
+  if(!G||G.paused)return;
+
+  // 배고픔 감소
+  G.horse.hunger=Math.max(0,G.horse.hunger-CFG.HORSE_HUNGER_DECAY);
+  if(G.horse.hunger<=0) G.horse.stamina=Math.max(0,G.horse.stamina-0.04);
+
+  // 날씨
+  G.wx.timer++;
+  if(G.wx.timer>=CFG.WEATHER_INTERVAL){
+    G.wx.timer=0;
+    const r=Math.random();
+    const prev=G.wx.cur;
+    G.wx.cur=r<0.55?'clear':r<0.73?'cloudy':r<0.88?'rain':'sandstorm';
+    if(G.wx.cur!==prev){
+      const wn={clear:'☀️맑음',cloudy:'☁️흐림',rain:'🌧️비',sandstorm:'🌪️폭풍'};
+      addLog(`날씨: ${wn[G.wx.cur]}`,G.wx.cur==='sandstorm'?'bad':'');
+      const wo=document.getElementById('weather-overlay');
+      if(wo){wo.className='';if(G.wx.cur!=='clear')wo.classList.add(G.wx.cur);}
+      const wu=document.getElementById('ui-wx');
+      if(wu)wu.textContent=(wn[G.wx.cur]||'맑음');
+      if(G.wx.cur==='sandstorm')
+        showHPopup('🌪️','모래폭풍! 이동 속도가 크게 감소합니다. 실크로드 여행자들에게 가장 두려운 자연 현상이었습니다.');
+    }
+  }
+
+  // 낮/밤 & 날짜
+  G.tod.val=(G.tod.val+1/CFG.DAY_CYCLE_FRAMES)%1;
+  G.dayTimer++;
+  if(G.dayTimer>=CFG.DAY_CYCLE_FRAMES){
+    G.dayTimer=0; G.days++;
+    const dayEl=document.getElementById('ui-day');
+    if(dayEl)dayEl.textContent=`${G.days}일/${CFG.TOTAL_DAYS}일`;
+    addLog(`📅 ${G.days}일째가 밝았습니다.`);
+    if(G.days>CFG.TOTAL_DAYS){endGame();return;}
+  }
+
+  // 파티클
+  for(let i=G.pts.length-1;i>=0;i--){
+    const p=G.pts[i];
+    p.x+=p.vx;p.y+=p.vy;p.a-=p.fa;p.s*=0.94;
+    if(p.a<=0||p.s<0.1)G.pts.splice(i,1);
+  }
+
+  // 근처 장소 체크
+  checkNearby();
+  // UI 갱신
+  updateUI();
+  // 역사 팝업 타이머
+  if(G.hpTimer>0){G.hpTimer--;if(G.hpTimer===0)hideHPopup();}
+  // 게임오버 체크
+  if(G.horse.stamina<=0)
+    addLog('⚠️ 말이 탈진했습니다! 역참에서 회복하세요!','bad');
+}
+
+function checkNearby(){
+  const range=TILE_SIZE*1.85;
+  let best=null,bd=Infinity;
+
+  CITIES.forEach(ci=>{
+    const d=Math.hypot(G.pl.x-(ci.tx*TILE_SIZE+TILE_SIZE/2),G.pl.y-(ci.ty*TILE_SIZE+TILE_SIZE/2));
+    if(d<range&&d<bd){bd=d;best={type:'city',data:ci};}
+  });
+  YAMS.forEach(y=>{
+    const d=Math.hypot(G.pl.x-(y.tx*TILE_SIZE+TILE_SIZE/2),G.pl.y-(y.ty*TILE_SIZE+TILE_SIZE/2));
+    if(d<range&&d<bd){bd=d;best={type:'yam',data:y};}
+  });
+
+  G.nearby=best;
+  const pp=document.getElementById('interact-prompt');
+  if(pp){
+    if(best){pp.textContent=`[ E ] ${best.data.name} 방문`;pp.style.display='block';}
+    else pp.style.display='none';
+  }
+
+  if(best){
+    const locEl=document.getElementById('loc-badge');
+    if(locEl)locEl.textContent=`📍 ${best.data.name} 근처`;
+    const uiLoc=document.getElementById('ui-loc');
+    if(uiLoc)uiLoc.textContent=best.data.name;
+
+    // 도시 첫 방문 역사 팝업
+    if(best.type==='city'&&!G.stat.citiesVisited.has(best.data.id)){
+      showHPopup(best.data.icon,best.data.hist);
+    }
+  } else {
+    // 타일 이름으로 위치 표시
+    const c=Math.floor(G.pl.x/TILE_SIZE),r=Math.floor(G.pl.y/TILE_SIZE);
+    const t=inBounds(r,c)?MAP[r][c]:T.GRASS;
+    const tn={[T.GRASS]:'초원 지대',[T.DESERT]:'사막 지대',[T.MOUNTAIN]:'산악 지대',
+              [T.FOREST]:'숲 지대',[T.RIVER]:'강변',[T.ROAD]:'교역로'};
+    const locEl=document.getElementById('loc-badge');
+    if(locEl)locEl.textContent=`📍 ${tn[t]||'초원'}`;
+    const uiLoc=document.getElementById('ui-loc');
+    if(uiLoc)uiLoc.textContent=tn[t]||'초원';
+  }
+}
+
+function spawnDust(x,y){
+  if(G.pts.length>60)return;
+  G.pts.push({
+    x:x+(Math.random()-.5)*10, y:y+(Math.random()-.5)*5,
+    vx:(Math.random()-.5)*0.8-0.25, vy:-Math.random()*0.5,
+    a:0.35+Math.random()*0.3, s:2+Math.random()*3,
+    c:'#c8a050', fa:0.018+Math.random()*0.018
+  });
+}
+
+/* ============================================================
+   ■ SECTION 9: UI 업데이트
+   ============================================================ */
+function updateUI(){
+  if(!G)return;
+  // 골드
+  const ge=document.getElementById('ui-gold');
+  if(ge)ge.textContent=G.gold.toLocaleString();
+
+  // 말 상태 바
+  setBar('st',G.horse.stamina);
+  setBar('hu',G.horse.hunger);
+  setBar('ft',G.horse.fatigue);
+
+  // 속도 텍스트
+  const fm=1-(G.horse.fatigue/100)*0.5;
+  const se=document.getElementById('spd-txt');
+  if(se){
+    if(G.horse.stamina<15)se.textContent='🔴 위험';
+    else if(fm<0.6)se.textContent='🟡 느림';
+    else if(fm>0.87)se.textContent='🟢 빠름';
+    else se.textContent='🟡 보통';
+  }
+
+  // 인벤토리
+  const il=document.getElementById('inv-list');
+  if(il){
+    il.innerHTML=Object.entries(G.inventory).map(([g,q])=>
+      `<div class="inv-item"><span>${GOODS[g].icon} ${g}</span><span class="iq">${q}</span></div>`
+    ).join('');
+  }
+  const cw=document.getElementById('cargo-w');
+  if(cw)cw.textContent=`${cargoWeight(G)}/${CFG.MAX_CARGO}`;
+}
+
+function setBar(id,val){
+  const pct=Math.max(0,Math.min(100,val));
+  const b=document.getElementById(`${id}-b`), v=document.getElementById(`${id}-v`);
+  if(b){b.style.width=pct+'%';b.style.filter=pct<20?'brightness(.7) saturate(2)':'';}
+  if(v)v.textContent=Math.round(pct);
+}
+
+function cargoWeight(state){
+  return Object.entries(state.inventory).reduce((s,[g,q])=>s+(GOODS[g]?.w||1)*q,0);
+}
+
+function addLog(txt,type=''){
+  const log=document.getElementById('ev-log');
+  if(!log)return;
+  const d=document.createElement('div');
+  d.className='log-line'+(type?' '+type:'');
+  d.textContent=txt;
+  log.appendChild(d);
+  while(log.children.length>25)log.removeChild(log.firstChild);
+  log.scrollTop=log.scrollHeight;
+}
+
+function showHPopup(icon,text){
+  const p=document.getElementById('hist-popup');
+  const i=document.getElementById('hp-icon');
+  const t=document.getElementById('hp-text');
+  if(p&&i&&t){i.textContent=icon;t.textContent=text;p.classList.add('show');}
+  if(G)G.hpTimer=310;
+}
+function hideHPopup(){
+  const p=document.getElementById('hist-popup');
+  if(p)p.classList.remove('show');
+}
+
+/* ============================================================
+   ■ SECTION 10: 모달 시스템
+   ============================================================ */
+function openModal(id){
+  const m=document.getElementById(id);
+  if(m){m.classList.add('open');if(G)G.paused=true;}
+}
+function closeModal(id){
+  const m=document.getElementById(id);
+  if(m){m.classList.remove('open');if(G)G.paused=false;}
+}
+
+/* — 상호작용 진입점 — */
+function doInteract(){
+  if(!G||!G.nearby||G.paused)return;
+  const {type,data}=G.nearby;
+  if(type==='city')openTradeModal(data);
+  else openYamModal(data);
+}
+
+/* — 교역 모달 — */
+function openTradeModal(city){
+  G.stat.citiesVisited.add(city.id);
+  addLog(`🏪 ${city.name}에 도착했습니다!`,'ok');
+
+  // 가격 ±15% 변동
+  const prices={};
+  Object.entries(city.prices).forEach(([g,bp])=>{
+    prices[g]=Math.round(bp*(0.85+Math.random()*0.3));
+  });
+
+  const ttl=document.getElementById('trade-title');
+  const tbody=document.getElementById('trade-body');
+  if(ttl)ttl.textContent=`${city.icon} ${city.name} 교역소`;
+  if(!tbody)return;
+
+  const buyRows=Object.entries(prices).map(([g,p])=>{
+    const bp=Math.round(p*city.buy);
+    return `<div class="titem">
+      <span class="tname">${GOODS[g].icon} ${g}</span>
+      <span class="tprice">${bp}골드</span>
+      <button class="tbuy" onclick="doBuy('${g}',${bp},1)">×1</button>
+      <button class="tbuy" onclick="doBuy('${g}',${bp},5)">×5</button>
+    </div>`;
+  }).join('');
+
+  const sellRows=Object.entries(G.inventory).filter(([,q])=>q>0).map(([g,q])=>{
+    const sp=Math.round((prices[g]||city.prices[g]||80)*city.sell);
+    return `<div class="titem">
+      <span class="tname">${GOODS[g].icon} ${g} <span style="color:#907050;">(${q}개)</span></span>
+      <span class="tprice" style="color:#70c060;">${sp}골드</span>
+      <button class="tsell" onclick="doSell('${g}',${sp},1)">×1</button>
+      <button class="tsell" onclick="doSell('${g}',${sp},-1)">전부</button>
+    </div>`;
+  }).join('');
+
+  tbody.innerHTML=`
+    <div style="font-size:.78em;color:#907050;margin-bottom:10px;line-height:1.6;">${city.desc}</div>
+    <div class="tsec">
+      <h4>📦 구매 (골드: <span id="tgold">${G.gold}</span>)</h4>
+      ${buyRows}
+    </div>
+    <div class="tsec" style="margin-top:10px;">
+      <h4>💰 판매</h4>
+      ${sellRows||'<div style="font-size:.78em;color:#907050;padding:6px;">판매할 화물이 없습니다.</div>'}
+    </div>
+    <div style="font-size:.72em;color:#5a4020;margin-top:10px;padding:7px;background:rgba(255,255,255,.03);border-radius:5px;">
+      💡 도시마다 특산품이 다릅니다. 싸게 사서 비싸게 파는 것이 핵심입니다!
+    </div>`;
+
+  openModal('m-trade');
+}
+
+function doBuy(g,price,qty){
+  const cost=price*qty;
+  if(G.gold<cost){addLog('❌ 골드가 부족합니다!','bad');return;}
+  const w=cargoWeight(G)+(GOODS[g]?.w||1)*qty;
+  if(w>CFG.MAX_CARGO){addLog('❌ 짐이 너무 많습니다!','bad');return;}
+  G.gold-=cost; G.inventory[g]=(G.inventory[g]||0)+qty;
+  G.stat.profit-=cost;
+  addLog(`✅ ${g} ${qty}개 구매 (−${cost}골드)`,'ok');
+  const te=document.getElementById('tgold');if(te)te.textContent=G.gold;
+  updateUI();
+}
+
+function doSell(g,price,qty){
+  const have=G.inventory[g]||0;
+  if(have<=0){addLog('❌ 판매할 상품이 없습니다!','bad');return;}
+  const n=qty===-1?have:Math.min(qty,have);
+  const rev=price*n;
+  G.gold+=rev; G.inventory[g]-=n; G.stat.profit+=rev;
+  addLog(`💰 ${g} ${n}개 판매 (+${rev}골드)`,'ok');
+  const te=document.getElementById('tgold');if(te)te.textContent=G.gold;
+  updateUI();
+}
+
+/* — 역참 모달 — */
+function openYamModal(yam){
+  G.stat.yamUsed++;
+  addLog(`🏕️ ${yam.name}에 도착했습니다!`,'ok');
+  showHPopup('🏕️','역참(야먐)에서는 말을 교체하고 음식과 숙소를 제공받을 수 있었습니다. 몽골 제국은 전국에 이 역참 시스템을 구축했습니다.');
+
+  const opts=document.getElementById('yam-opts');
+  const res=document.getElementById('yam-res');
+  if(res)res.textContent='';
+  if(!opts)return;
+
+  opts.innerHTML=`
+    <button class="yopt" onclick="doYam('rest')">
+      <div class="yopt-icon">😴</div>
+      <div class="yopt-lbl">휴식</div>
+      <div class="yopt-cost">피로 완전 회복<br>${CFG.YAM_REST_COST}골드·1일 소요</div>
+    </button>
+    <button class="yopt" onclick="doYam('feed')">
+      <div class="yopt-icon">🌾</div>
+      <div class="yopt-lbl">말 먹이기</div>
+      <div class="yopt-cost">배고픔 +60<br>${CFG.YAM_FEED_COST}골드</div>
+    </button>
+    <button class="yopt" onclick="doYam('exchange')">
+      <div class="yopt-icon">🐎</div>
+      <div class="yopt-lbl">말 교체</div>
+      <div class="yopt-cost">새 말로 교체<br>상태 완전 회복<br>${CFG.YAM_EXCHANGE_COST}골드</div>
+    </button>
+    <button class="yopt" onclick="doYam('water')">
+      <div class="yopt-icon">💧</div>
+      <div class="yopt-lbl">물 구입</div>
+      <div class="yopt-cost">체력 +20<br>${CFG.YAM_WATER_COST}골드</div>
+    </button>`;
+
+  openModal('m-yam');
+}
+
+function doYam(action){
+  if(!G)return;
+  const res=document.getElementById('yam-res');
+  const h=G.horse; let msg='';
+
+  const spend=(cost)=>{
+    if(G.gold<cost){if(res)res.textContent='❌ 골드가 부족합니다!';return false;}
+    G.gold-=cost; return true;
+  };
+
+  if(action==='rest'){
+    if(!spend(CFG.YAM_REST_COST))return;
+    h.fatigue=0; h.stamina=Math.min(h.stamina+30,100); G.days++;
+    const de=document.getElementById('ui-day');
+    if(de)de.textContent=`${G.days}일/${CFG.TOTAL_DAYS}일`;
+    msg='✅ 충분히 쉬었습니다. 피로가 완전히 회복되었습니다!';
+    addLog('😴 역참에서 휴식 취함 — 피로 회복','ok');
+  } else if(action==='feed'){
+    if(!spend(CFG.YAM_FEED_COST))return;
+    h.hunger=Math.min(h.hunger+60,100);
+    msg='✅ 말이 배불리 먹었습니다!';
+    addLog('🌾 말 먹이기 완료','ok');
+  } else if(action==='exchange'){
+    if(!spend(CFG.YAM_EXCHANGE_COST))return;
+    h.stamina=100;h.hunger=100;h.fatigue=0;
+    msg='✅ 신선한 말로 교체! 모든 상태 완전 회복!';
+    addLog('🐎 역참에서 새 말로 교체!','ok');
+    showHPopup('🐎','역참에는 항상 신선한 말이 준비되어 있었습니다. 이 시스템 덕분에 전령이 하루 400km까지 이동할 수 있었습니다!');
+  } else if(action==='water'){
+    if(!spend(CFG.YAM_WATER_COST))return;
+    h.stamina=Math.min(h.stamina+20,100);
+    msg='✅ 물을 마셔 체력이 회복되었습니다!';
+    addLog('💧 물 구입 — 체력 회복','ok');
+  }
+
+  if(res&&msg)res.textContent=msg;
+  updateUI();
+}
+
+/* — 이벤트 모달 — */
+function triggerEvent(){
+  if(G.paused)return;
+  const ev=EVENTS[Math.floor(Math.random()*EVENTS.length)];
+  G.stat.events++;
+
+  const ti=document.getElementById('ev-title');
+  const ic=document.getElementById('ev-icon');
+  const de=document.getElementById('ev-desc');
+  const ch=document.getElementById('ev-choices');
+  if(!ti||!ic||!de||!ch)return;
+
+  ti.textContent=ev.title; ic.textContent=ev.icon; de.textContent=ev.desc;
+  ch.innerHTML='';
+  ev.choices.forEach(c=>{
+    const btn=document.createElement('button');
+    btn.className='echoice'; btn.textContent=c.text;
+    btn.onclick=()=>{
+      const r=c.fn(G);
+      addLog(r.msg,r.t||'');
+      if(ev.hist)showHPopup('📜',ev.hist);
+      closeModal('m-event'); updateUI();
+    };
+    ch.appendChild(btn);
+  });
+  openModal('m-event');
+}
+
+/* — 역사 정보 모달 — */
+function openHistoryModal(){
+  const hb=document.getElementById('hist-body');
+  if(!hb)return;
+  hb.innerHTML=HFACTS.map(f=>`
+    <div class="hfact">
+      <div class="hfact-head">
+        <span style="font-size:1.4em;">${f.icon}</span>
+        <div><div class="hfact-ttl">${f.title}</div>
+        <div class="hfact-cat">${f.cat}</div></div>
+      </div>
+      <div class="hfact-body">${f.body}</div>
+    </div>`).join('');
+  openModal('m-history');
+}
+
+/* — 현황 보고 (게임 진행 중) — */
+function showCurrentReport(){
+  const rb=document.getElementById('rep-body');
+  const rc=document.getElementById('rep-close-btn');
+  const rr=document.getElementById('rep-restart');
+  const rt=document.getElementById('rep-title');
+  if(rb){
+    if(rc)rc.style.display='block';
+    if(rr)rr.style.display='none';
+    if(rt)rt.textContent='📊 여정 현황 보고서';
+    rb.innerHTML=buildReportHTML(false);
+  }
+  openModal('m-report');
+}
+
+/* — 종료 결과 (게임 종료 시) — */
+function endGame(){
+  if(!G||!G.running)return;
+  G.running=false; G.paused=true;
+
+  document.querySelectorAll('.moverlay.open').forEach(m=>m.classList.remove('open'));
+
+  const rb=document.getElementById('rep-body');
+  const rc=document.getElementById('rep-close-btn');
+  const rr=document.getElementById('rep-restart');
+  const rt=document.getElementById('rep-title');
+  if(rb){
+    if(rc)rc.style.display='none';
+    if(rr)rr.style.display='block';
+    if(rt)rt.textContent='🏆 여정 최종 결과';
+    rb.innerHTML=buildReportHTML(true);
+  }
+  openModal('m-report');
+}
+
+function buildReportHTML(isFinal){
+  const iv=Object.entries(G.inventory).reduce((s,[g,q])=>s+(GOODS[g]?.w||1)*q*50,0);
+  const net=G.gold+iv;
+
+  let grade='견습 상인',gi='🎒';
+  if(net>=3500){grade='전설의 상인';gi='👑';}
+  else if(net>=2500){grade='대상인';gi='🥇';}
+  else if(net>=1500){grade='숙련 상인';gi='🥈';}
+  else if(net>=800){grade='초보 상인';gi='🌟';}
+
+  const ach=[];
+  if(G.stat.citiesVisited.size>=3)ach.push('🗺️ 3개 이상의 도시를 방문했습니다.');
+  if(G.stat.yamUsed>=5)ach.push('🏕️ 역참을 5회 이상 이용했습니다.');
+  if(G.stat.profit>=500)ach.push('💰 500골드 이상 교역 이익을 냈습니다.');
+  if(G.stat.dist>=50)ach.push('🐎 총 50타일 이상 여행했습니다.');
+
+  return `
+    ${isFinal?`<div style="text-align:center;margin-bottom:14px;">
+      <div style="font-size:2.8em;">${gi}</div>
+      <div style="font-size:1.2em;color:#d4a030;font-weight:bold;">${grade}</div>
+      <div style="font-size:.8em;color:#907050;margin-top:4px;">${G.days}일간의 여정 완료</div>
+    </div>`:''}
+    <div class="rsec">
+      <h4>💰 자산 현황</h4>
+      <div class="rstat"><span>보유 골드</span><span class="rv">${G.gold.toLocaleString()}골드</span></div>
+      <div class="rstat"><span>화물 추정가치</span><span class="rv">${iv}골드</span></div>
+      <div class="rstat"><span>총 순자산</span><span class="rv" style="font-size:1.05em;">${net.toLocaleString()}골드</span></div>
+    </div>
+    <div class="rsec">
+      <h4>🗺️ 여정 통계</h4>
+      <div class="rstat"><span>경과 일수</span><span class="rv">${G.days}일/${CFG.TOTAL_DAYS}일</span></div>
+      <div class="rstat"><span>이동 거리</span><span class="rv">${Math.round(G.stat.dist)}타일</span></div>
+      <div class="rstat"><span>방문 도시</span><span class="rv">${G.stat.citiesVisited.size}개</span></div>
+      <div class="rstat"><span>역참 이용</span><span class="rv">${G.stat.yamUsed}회</span></div>
+      <div class="rstat"><span>이벤트 발생</span><span class="rv">${G.stat.events}회</span></div>
+    </div>
+    <div class="rsec">
+      <h4>💹 교역 수지</h4>
+      <div class="rstat"><span>교역 순이익</span>
+        <span class="rv" style="color:${G.stat.profit>=0?'#70c060':'#e05050'}">
+          ${G.stat.profit>=0?'+':''}${G.stat.profit}골드</span></div>
+    </div>
+    ${ach.length?`<div class="rsec"><h4>🏆 달성 업적</h4>${ach.map(a=>`<div class="rstat"><span>${a}</span></div>`).join('')}</div>`:''}
+    ${isFinal?`<div class="histpts">
+      <div style="color:#d4a030;font-weight:bold;margin-bottom:7px;font-size:.88em;">📚 이번 여정에서 배운 것들</div>
+      ${G.stat.citiesVisited.size>=2?'<div class="hpt">✓ 몽골 제국은 광대한 지역을 하나로 연결했습니다.</div>':''}
+      ${G.stat.yamUsed>=1?'<div class="hpt">✓ 역참 제도는 이동 효율을 크게 향상시켰습니다.</div>':''}
+      ${G.stat.dist>=15?'<div class="hpt">✓ 말은 이 시대 가장 중요한 교통 수단이었습니다.</div>':''}
+      ${G.stat.events>=1?'<div class="hpt">✓ 장거리 교역에는 다양한 위험과 기회가 따랐습니다.</div>':''}
+      <div class="hpt">✓ 몽골 시대의 교류는 동서 문화를 연결했습니다.</div>
+    </div>`:''}`;
+}
+
+/* ============================================================
+   ■ SECTION 11: 게임 루프
+   ============================================================ */
+let lastTs=0, rafId=null;
+
+function loop(ts){
+  const dt=ts-lastTs; lastTs=ts;
+  if(G&&G.running){
+    updateMovement();
+    updateSystems();
+    render();
+  }
+  rafId=requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   ■ SECTION 12: 초기화 & 시작
+   ============================================================ */
+function startGame(){
+  // 인트로 숨기기
+  const intro=document.getElementById('intro-screen');
+  const gs=document.getElementById('game-screen');
+  if(intro)intro.style.display='none';
+  if(gs)gs.style.display='block';
+
+  // 상태 생성
+  G=createState();
+
+  // 맵 생성
+  generateMap();
+
+  // 캔버스·입력 초기화
+  initCanvas();
+  initInput();
+
+  // 플레이어 시작 위치
+  const sc=CITIES[0];
+  G.pl.x=sc.tx*TILE_SIZE+TILE_SIZE/2;
+  G.pl.y=sc.ty*TILE_SIZE+TILE_SIZE/2;
+
+  // 모바일 D-패드 표시
+  if('ontouchstart' in window||navigator.maxTouchPoints>0){
+    const dp=document.getElementById('dpad');
+    if(dp)dp.style.display='block';
+  }
+
+  // 초기 UI
+  updateUI();
+  addLog('🐎 몽골 제국의 상인으로 여정을 시작합니다!','imp');
+  addLog('📍 카라코룸에서 출발. WASD로 이동, E로 상호작용');
+  addLog('🏕️ 역참(🏕️)을 이용하면 말을 교체할 수 있습니다.','imp');
+
+  setTimeout(()=>showHPopup('📜','역참(야먐) 시스템을 이용해 말을 교체하고 이동 효율을 높이세요! 도시(🏛️🏯🕌🌙)에 가면 교역을 할 수 있습니다.'),800);
+
+  // 게임 루프 시작
+  lastTs=performance.now();
+  rafId=requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   ■ SECTION 13: 유틸리티
+   ============================================================ */
+// 전역으로 노출 필요한 함수들 (onclick에서 호출)
+window.startGame=startGame;
+window.closeModal=closeModal;
+window.openHistoryModal=openHistoryModal;
+window.showCurrentReport=showCurrentReport;
+window.endGame=endGame;
+window.doBuy=doBuy;
+window.doSell=doSell;
+window.doYam=doYam;
+</script>
+</body>
+</html>
